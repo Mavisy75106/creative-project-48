@@ -533,7 +533,7 @@ function evaluate(response, prompt) {
   const suggestions = generateSuggestions(askRule, simpleRule, touchRule, uncertaintyRule, fillers, confidenceFlags.length);
   
   return {
-    ...analysis,
+    responseLength: response.length,
     askRule,
     simpleRule,
     touchRule,
@@ -759,7 +759,7 @@ function displayResults(analysis) {
   document.getElementById('results').classList.add('show');
   
   // Metrics
-  document.getElementById('metric-responses').textContent = analysis.response.length + ' chars';
+  document.getElementById('metric-responses').textContent = analysis.responseLength + ' chars';
   document.getElementById('metric-fillers').textContent = analysis.fillers.length;
   document.getElementById('metric-questions').textContent = analysis.questions;
   document.getElementById('metric-confidence').textContent = analysis.confidenceFlags;
