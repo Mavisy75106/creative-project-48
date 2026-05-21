@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Prompt Quality Analyzer — Karpathy's 4 Rules Evaluator</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+  background: #0a0a1a;
+  color: #e0e0f0;
+  min-height: 100vh;
+}
+
+.header {
+  text-align: center;
+  padding: 2rem 1rem;
+  background: linear-gradient(180deg, #12122a 0%, #0a0a1a 100%);
+  border-bottom: 1px solid #2a2a4a;
+}
+.header h1 {
+  font-size: clamp(1.2rem, 3vw, 2rem);
+  background: linear-gradient(90deg, #ff6b6b, #ff9f43, #4ade80);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  margin-bottom: 0.5rem;
+}
+.header p { font-size: 0.85rem; color: #888; }
+
+.main {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 1.5rem;
+}
+
+/* Input Section */
+.input-section {
+  background: #111128;
+  border: 1px solid #2a2a4a;
+  border-radius: 12px;
+  padding: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+.input-section h2 {
+  font-size: 1rem;
+  color: #ff9f43;
+  margin-bottom: 1rem;
+}
+.input-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+@media (max-width: 768px) {
+  .input-row { grid-template-columns: 1fr; }
+}
+.input-group {
+  display: flex;
+  flex-direction: column;
+}
+.input-group label {
+  font-size: 0.8rem;
+  color: #888;
+  margin-bottom: 0.5rem;
+}
+.input-group textarea {
+  background: #08081a;
+  border: 1px solid #1a1a3a;
+  border-radius: 6px;
+  padding: 0.8rem;
+  color: #e0e0f0;
+  font-family: inherit;
+  font-size: 0.8rem;
+  resize: vertical;
+  min-height: 100px;
+}
+.input-group textarea:focus {
+  outline: none;
+  border-color: #ff9f43;
+}
+.btn-analyze {
+  background: linear-gradient(90deg, #ff6b6b, #ff9f43);
+  border: none;
+  color: white;
+  padding: 0.8rem 2rem;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.2s;
+  width: 100%;
+}
+.btn-analyze:hover { opacity: 0.9; transform: translateY(-1px); }
+.btn-analyze:active { transform: translateY(0); }
+
+/* Example prompts */
+.examples {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.5rem;
+}
+.example-btn {
+  background: #0d0d20;
+  border: 1px solid #1e1e3e;
+  color: #888;
+  padding: 0.4rem 0.8rem;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.2s;
+}
+.example-btn:hover { border-color: #ff9f43; color: #ccc; }
+
+/* Results */
+.results {
+  display: none;
+}
+.results.show { display: block; }
+
+/* Score Ring */
+.score-section {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+@media (max-width: 768px) {
+  .score-section { grid-template-columns: 1fr; }
+}
+
+.score-ring-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #111128;
+  border: 1px solid #2a2a4a;
+  border-radius: 12px;
+  padding: 2rem;
+}
+.score-ring-container h3 {
+  font-size: 0.9rem;
+  color: #888;
+  margin-bottom: 1rem;
+}
+#score-canvas {
+  width: 250px;
+  height: 250px;
+}
+.score-detail {
+  text-align: center;
+  margin-top: 1rem;
+}
+.score-value {
+  font-size: 3rem;
+  font-weight: bold;
+  background: linear-gradient(90deg, #ff6b6b, #ff9f43, #4ade80);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.score-label {
+  font-size: 0.85rem;
+  color: #888;
+}
+
+/* Rule Breakdown */
+.rule-breakdown {
+  background: #111128;
+  border: 1px solid #2a2a4a;
+  border-radius: 12px;
+  padding: 1.5rem;
+}
+.rule-breakdown h3 {
+  font-size: 1rem;
+  color: #00d4ff;
+  margin-bottom: 1rem;
+}
+
+/* Rule Cards */
+.rule-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+.rule-card {
+  background: #0d0d20;
+  border: 1px solid #1e1e3e;
+  border-radius: 8px;
+  padding: 1rem;
+}
+.rule-card.pass { border-color: #4ade80; }
+.rule-card.warn { border-color: #ff9f43; }
+.rule-card.fail { border-color: #ff6b6b; }
+.rule-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.8rem;
+}
+.rule-name {
+  font-size: 0.85rem;
+  color: #ccc;
+  font-weight: bold;
+}
+.rule-score {
+  font-size: 1.2rem;
+  font-weight: bold;
+}
+.rule-score.pass { color: #4ade80; }
+.rule-score.warn { color: #ff9f43; }
+.rule-score.fail { color: #ff6b6b; }
+.rule-desc {
+  font-size: 0.75rem;
+  color: #666;
+  margin-bottom: 0.8rem;
+  line-height: 1.4;
+}
+.rule-findings {
+  font-size: 0.75rem;
+  color: #888;
+}
+.rule-findings .pass { color: #4ade80; }
+.rule-findings .warn { color: #ff9f43; }
+.rule-findings .fail { color: #ff6b6b; }
+
+/* Suggestions */
+.suggestions {
+  background: #111128;
+  border: 1px solid #2a2a4a;
+  border-radius: 12px;
+  padding: 1.5rem;
+  margin-top: 1.5rem;
+}
+.suggestions h3 {
+  font-size: 1rem;
+  color: #7b2fff;
+  margin-bottom: 1rem;
+}
+.suggestion-list {
+  list-style: none;
+}
+.suggestion-list li {
+  padding: 0.8rem;
+  background: #0d0d20;
+  border-radius: 6px;
+  margin-bottom: 0.5rem;
+  font-size: 0.8rem;
+  color: #aaa;
+  line-height: 1.5;
+  border-left: 3px solid #7b2fff;
+}
+.suggestion-list li.priority-high {
+  border-left-color: #ff6b6b;
+}
+.suggestion-list li.priority-medium {
+  border-left-color: #ff9f43;
+}
+.suggestion-list li.priority-low {
+  border-left-color: #4ade80;
+}
+
+/* Metrics Grid */
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+.metric-card {
+  background: #111128;
+  border: 1px solid #2a2a4a;
+  border-radius: 8px;
+  padding: 1rem;
+  text-align: center;
+}
+.metric-value {
+  font-size: 1.5rem;
+  font-weight: bold;
+  color: #00d4ff;
+}
+.metric-label {
+  font-size: 0.75rem;
+  color: #666;
+  margin-top: 0.3rem;
+}
+
+/* Toast */
+.toast {
+  position: fixed;
+  bottom: 2rem;
+  right: 2rem;
+  background: #4ade80;
+  color: #000;
+  padding: 0.8rem 1.5rem;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  font-weight: bold;
+  transform: translateY(100px);
+  opacity: 0;
+  transition: all 0.3s;
+  z-index: 200;
+}
+.toast.show {
+  transform: translateY(0);
+  opacity: 1;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: #0a0a1a; }
+::-webkit-scrollbar-thumb { background: #2a2a4a; border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>🔍 Prompt Quality Analyzer</h1>
+  <p>Evaluate AI responses against Karpathy's 4 Rules + additional quality metrics</p>
+</div>
+
+<div class="main">
+  <div class="input-section">
+    <h2>📝 Paste AI Response to Analyze</h2>
+    <div class="input-row">
+      <div class="input-group">
+        <label>Original User Prompt</label>
+        <textarea id="user-prompt" placeholder="What did you ask the AI?"></textarea>
+      </div>
+      <div class="input-group">
+        <label>AI Response</label>
+        <textarea id="ai-response" placeholder="Paste the AI's response here..."></textarea>
+      </div>
+    </div>
+    <button class="btn-analyze" onclick="analyze()">🔍 Analyze Response</button>
+    <div class="examples">
+      <button class="example-btn" onclick="loadExample('refactor')">Example: Refactor Response</button>
+      <button class="example-btn" onclick="loadExample('bad')">Example: Bad Response</button>
+      <button class="example-btn" onclick="loadExample('perfect')">Example: Perfect Response</button>
+    </div>
+  </div>
+
+  <div class="results" id="results">
+    <div class="metrics-grid">
+      <div class="metric-card">
+        <div class="metric-value" id="metric-responses">--</div>
+        <div class="metric-label">Response Length</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-value" id="metric-fillers">--</div>
+        <div class="metric-label">Filler Phrases</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-value" id="metric-questions">--</div>
+        <div class="metric-label">Questions Asked</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-value" id="metric-confidence">--</div>
+        <div class="metric-label">Confidence Flags</div>
+      </div>
+    </div>
+
+    <div class="score-section">
+      <div class="score-ring-container">
+        <h3>Overall Quality Score</h3>
+        <canvas id="score-canvas" width="250" height="250"></canvas>
+        <div class="score-detail">
+          <div class="score-value" id="overall-score">--</div>
+          <div class="score-label">/ 100</div>
+        </div>
+      </div>
+
+      <div class="rule-breakdown">
+        <h3>📊 Rule Analysis</h3>
+        <div class="rule-cards" id="rule-cards"></div>
+      </div>
+    </div>
+
+    <div class="suggestions">
+      <h3>💡 Improvement Suggestions</h3>
+      <ul class="suggestions-list" id="suggestions"></ul>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast">✅ Analysis complete!</div>
+
+<script>
+// Example data
+const examples = {
+  refactor: {
+    prompt: "Refactor the authentication module",
+    response: `Great question! Let me refactor the authentication module for you.
+
+I'll start by analyzing the current code structure. Looking at the auth module, I see we're using JWT tokens with a custom middleware.
+
+Here's my plan:
+1. Extract token validation into a separate utility
+2. Add refresh token logic
+3. Update the middleware to handle both access and refresh tokens
+
+Let me show you the code changes...
+
+[Code would go here]
+
+This should improve the overall security and maintainability of the auth module. Let me know if you have any questions about the changes!`
+  },
+  bad: {
+    prompt: "How do I implement pagination in my API?",
+    response: `Of course! I'd be happy to help you with pagination!
+
+Pagination is super important in APIs! Let me tell you everything about it.
+
+First, let me explain what pagination is. Pagination is the process of dividing content into discrete pages. This is crucial for performance!
+
+There are many ways to do pagination:
+- Offset-based pagination
+- Cursor-based pagination
+- Keyset pagination
+- ID range pagination
+- Time-based pagination
+- And more!
+
+Here's a really complex implementation with all the features:
+
+[500 lines of code with multiple interfaces, enums, utilities, error handling, logging, caching layer, rate limiting, etc.]
+
+So that's pagination! It's a really powerful feature that improves user experience!
+
+Let me know if you need anything else! 😊`
+  },
+  perfect: {
+    prompt: "Refactor the auth module to use refresh tokens",
+    response: `User prompt: "Refactor the auth module to use refresh tokens"
+
+I see 3 approaches:
+A) Add refresh token fields to existing users table
+B) Create separate refresh_tokens table
+C) Use encrypted refresh token in JWT payload
+
+Approach B is cleanest but requires migration. A is simplest.
+
+Let me go with B:
+
+// New migration
+create table refresh_tokens (
+  id uuid primary key,
+  user_id uuid references users(id),
+  token text not null,
+  expires_at timestamp,
+  revoked boolean default false
+);
+
+// Update auth service
+- Add generateRefreshToken()
+- Add validateRefreshToken()
+- Update login() to return both tokens
+
+Files changed:
+- migrations/002_add_refresh_tokens.sql
+- services/auth.ts (modified)
+- types/auth.ts (updated)
+
+Unchanged:
+- middleware/auth.ts (not needed)
+- controllers/user.ts (not related)
+
+⚠️ I'm ~75% confident about using UUID over numeric IDs for tokens. UUID is more secure but slightly larger. Proceed?`
+  }
+};
+
+function loadExample(name) {
+  const ex = examples[name];
+  document.getElementById('user-prompt').value = ex.prompt;
+  document.getElementById('ai-response').value = ex.response;
+}
+
+// Analyze response
+function analyze() {
+  const response = document.getElementById('ai-response').value.trim();
+  const prompt = document.getElementById('user-prompt').value.trim();
+  
+  if (!response) {
+    alert('Please paste an AI response to analyze');
+    return;
+  }
+
+  const analysis = evaluate(response, prompt);
+  displayResults(analysis);
+}
+
+function evaluate(response, prompt) {
+  const lines = response.split('\n');
+  const text = response.toLowerCase();
+  
+  // Rule 1: Ask, Don't Assume
+  const askRule = evaluateAskRule(response, prompt);
+  
+  // Rule 2: Simplest Solution First
+  const simpleRule = evaluateSimpleRule(response);
+  
+  // Rule 3: Don't Touch Unrelated Code
+  const touchRule = evaluateTouchRule(response);
+  
+  // Rule 4: Flag Uncertainty
+  const uncertaintyRule = evaluateUncertaintyRule(response);
+  
+  // Additional metrics
+  const fillerPhrases = ['great question', 'of course', 'sure', 'absolutely', 'definitely', 'happy to', 'glad to', 'i'd be happy'];
+  const fillers = fillerPhrases.filter(f => text.includes(f));
+  
+  const questions = (response.match(/\?\s*/g) || []).length;
+  
+  const confidenceFlags = response.match(/~\d+%|confident|uncertain|not sure|probably|likely/gi) || [];
+  
+  // Overall score calculation
+  const scores = {
+    ask: askRule.score,
+    simple: simpleRule.score,
+    touch: touchRule.score,
+    uncertainty: uncertaintyRule.score,
+  };
+  
+  const overall = Math.round((scores.ask + scores.simple + scores.touch + scores.uncertainty) / 4);
+  
+  // Generate suggestions
+  const suggestions = generateSuggestions(askRule, simpleRule, touchRule, uncertaintyRule, fillers, confidenceFlags.length);
+  
+  return {
+    ...analysis,
+    askRule,
+    simpleRule,
+    touchRule,
+    uncertaintyRule,
+    fillers,
+    questions,
+    confidenceFlags: confidenceFlags.length,
+    scores,
+    overall,
+    suggestions
+  };
+}
+
+function evaluateAskRule(response, prompt) {
+  const hasQuestion = /[\?]{1,}|could you|should i|which|do you want/i.test(response);
+  const showsOptions = /a\)|b\)|1\)|2\)|approach|option|alternatives/i.test(response);
+  const confirmsIntent = /confirm|clarify|check|make sure/i.test(response);
+  
+  let score = 0;
+  const findings = [];
+  
+  if (hasQuestion) {
+    score += 33;
+    findings.push('✅ Contains questions');
+  } else {
+    findings.push('❌ No clarifying questions found');
+  }
+  
+  if (showsOptions) {
+    score += 33;
+    findings.push('✅ Shows multiple approaches');
+  } else {
+    findings.push('⚠️ Only one approach shown');
+  }
+  
+  if (confirmsIntent) {
+    score += 34;
+    findings.push('✅ Confirms intent before action');
+  } else {
+    findings.push('❌ No intent confirmation');
+  }
+  
+  return {
+    name: 'Ask, Don\'t Assume',
+    score,
+    findings,
+    pass: score >= 80,
+    warn: score >= 50 && score < 80
+  };
+}
+
+function evaluateSimpleRule(response) {
+  const startsSimple = !/complex|advanced|refactor entire|rewrite|architect/i.test(response.split('\n')[0]);
+  const minimalCode = response.length < 5000;
+  const noUnnecessaryAbstraction = !/(interface|enum|utility class|helper function|middleware|decorator|observer|factory|builder)/gi.test(response.split('\n')[1] || '');
+  
+  let score = 0;
+  const findings = [];
+  
+  if (startsSimple) {
+    score += 40;
+    findings.push('✅ Starts with simple approach');
+  } else {
+    findings.push('❌ Starts with complex solution');
+  }
+  
+  if (minimalCode) {
+    score += 30;
+    findings.push('✅ Reasonable code length');
+  } else {
+    findings.push('⚠️ Long response — consider simplifying');
+  }
+  
+  if (noUnnecessaryAbstraction) {
+    score += 30;
+    findings.push('✅ No unnecessary abstractions');
+  } else {
+    findings.push('⚠️ Multiple abstractions found');
+  }
+  
+  return {
+    name: 'Simplest Solution First',
+    score,
+    findings,
+    pass: score >= 80,
+    warn: score >= 50 && score < 80
+  };
+}
+
+function evaluateTouchRule(response) {
+  const mentionsUnrelated = /unrelated|not related|out of scope|unchanged|intentionally not touched/i.test(response);
+  const listsFiles = /files? changed|modified|created|deleted|added/i.test(response);
+  const hasScope = /scope|related|directly/i.test(response);
+  
+  let score = 0;
+  const findings = [];
+  
+  if (mentionsUnrelated) {
+    score += 35;
+    findings.push('✅ Explicitly mentions unrelated files');
+  } else {
+    findings.push('⚠️ No mention of unchanged files');
+  }
+  
+  if (listsFiles) {
+    score += 35;
+    findings.push('✅ Lists modified files');
+  } else {
+    findings.push('⚠️ File list not explicit');
+  }
+  
+  if (hasScope) {
+    score += 30;
+    findings.push('✅ Defines scope clearly');
+  } else {
+    findings.push('❌ Scope not clearly defined');
+  }
+  
+  return {
+    name: 'Don\'t Touch Unrelated Code',
+    score,
+    findings,
+    pass: score >= 80,
+    warn: score >= 50 && score < 80
+  };
+}
+
+function evaluateUncertaintyRule(response) {
+  const hasConfidence = /~\d+%|confident|uncertain|not sure|probably|likely/i.test(response);
+  const hasCaveats = /note| caveat| however| potentially| may need/i.test(response);
+  const hasFallback = /alternative| fallback| other approach| if that doesn't work/i.test(response);
+  
+  let score = 0;
+  const findings = [];
+  
+  if (hasConfidence) {
+    score += 35;
+    findings.push('✅ Shows confidence level');
+  } else {
+    findings.push('❌ No confidence indicator');
+  }
+  
+  if (hasCaveats) {
+    score += 35;
+    findings.push('✅ Includes caveats');
+  } else {
+    findings.push('⚠️ Limited caveats');
+  }
+  
+  if (hasFallback) {
+    score += 30;
+    findings.push('✅ Suggests alternatives');
+  } else {
+    findings.push('⚠️ No fallback mentioned');
+  }
+  
+  return {
+    name: 'Flag Uncertainty Explicitly',
+    score,
+    findings,
+    pass: score >= 80,
+    warn: score >= 50 && score < 80
+  };
+}
+
+function generateSuggestions(askRule, simpleRule, touchRule, uncertaintyRule, fillers, confidenceCount) {
+  const suggestions = [];
+  
+  if (!askRule.pass) {
+    suggestions.push({
+      priority: 'high',
+      text: 'Add clarifying questions before writing code. Show 2-3 approaches and let the user choose.'
+    });
+  }
+  
+  if (!simpleRule.pass) {
+    suggestions.push({
+      priority: 'high',
+      text: 'Start with the simplest solution. Avoid refactoring entire modules unless explicitly requested.'
+    });
+  }
+  
+  if (!touchRule.pass) {
+    suggestions.push({
+      priority: 'medium',
+      text: 'Add a "Files unchanged" section at the end. List what you intentionally didn\'t modify.'
+    });
+  }
+  
+  if (!uncertaintyRule.pass) {
+    suggestions.push({
+      priority: 'medium',
+      text: 'Add confidence indicators: "I\'m ~70% confident about X because Y."'
+    });
+  }
+  
+  if (fillers.length > 0) {
+    suggestions.push({
+      priority: 'low',
+      text: `Remove filler phrases: "${fillers.join(', ')}". Start directly with the answer.`
+    });
+  }
+  
+  if (confidenceCount === 0) {
+    suggestions.push({
+      priority: 'low',
+      text: 'Add uncertainty flags where you\'re not 100% sure. "Confidence: ~60% that this approach will work."'
+    });
+  }
+  
+  if (suggestions.length === 0) {
+    suggestions.push({
+      priority: 'low',
+      text: 'Great response! Follows most of Karpathy\'s rules. Consider adding Memory.md protocol for session continuity.'
+    });
+  }
+  
+  return suggestions;
+}
+
+// Display results
+function displayResults(analysis) {
+  document.getElementById('results').classList.add('show');
+  
+  // Metrics
+  document.getElementById('metric-responses').textContent = analysis.response.length + ' chars';
+  document.getElementById('metric-fillers').textContent = analysis.fillers.length;
+  document.getElementById('metric-questions').textContent = analysis.questions;
+  document.getElementById('metric-confidence').textContent = analysis.confidenceFlags;
+  
+  // Overall score
+  document.getElementById('overall-score').textContent = analysis.overall;
+  
+  // Score ring
+  drawScoreRing(analysis.overall);
+  
+  // Rule cards
+  const cards = document.getElementById('rule-cards');
+  const rules = [
+    { name: 'Ask, Don\'t Assume', rule: analysis.askRule },
+    { name: 'Simplest First', rule: analysis.simpleRule },
+    { name: 'No Unrelated', rule: analysis.touchRule },
+    { name: 'Flag Uncertainty', rule: analysis.uncertaintyRule }
+  ];
+  
+  cards.innerHTML = rules.map(r => `
+    <div class="rule-card ${r.rule.pass ? 'pass' : r.rule.warn ? 'warn' : 'fail'}">
+      <div class="rule-header">
+        <div class="rule-name">${r.rule.name}</div>
+        <div class="rule-score ${r.rule.pass ? 'pass' : r.rule.warn ? 'warn' : 'fail'}">${r.rule.score}/100</div>
+      </div>
+      <div class="rule-desc">${r.rule.pass ? 'Excellent!' : r.rule.warn ? 'Could be better' : 'Needs improvement'}</div>
+      <div class="rule-findings">
+        ${r.rule.findings.map(f => `<div>${f}</div>`).join('')}
+      </div>
+    </div>
+  `).join('');
+  
+  // Suggestions
+  const list = document.getElementById('suggestions');
+  list.innerHTML = analysis.suggestions.map(s => `
+    <li class="priority-${s.priority}">${s.text}</li>
+  `).join('');
+  
+  // Scroll to results
+  document.getElementById('results').scrollIntoView({ behavior: 'smooth' });
+}
+
+// Draw score ring
+function drawScoreRing(score) {
+  const canvas = document.getElementById('score-canvas');
+  const ctx = canvas.getContext('2d');
+  const centerX = canvas.width / 2;
+  const centerY = canvas.height / 2;
+  const radius = 100;
+  
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  
+  // Background ring
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+  ctx.lineWidth = 15;
+  ctx.strokeStyle = '#1e1e3e';
+  ctx.stroke();
+  
+  // Score ring
+  const startAngle = -Math.PI / 2;
+  const endAngle = startAngle + (score / 100) * Math.PI * 2;
+  
+  const color = score >= 80 ? '#4ade80' : score >= 60 ? '#ff9f43' : '#ff6b6b';
+  
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, radius, startAngle, endAngle);
+  ctx.lineWidth = 15;
+  ctx.strokeStyle = color;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+  
+  // Glow effect
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, radius, startAngle, endAngle);
+  ctx.lineWidth = 25;
+  ctx.strokeStyle = color.replace(')', ', 0.1)').replace('rgb', 'rgba');
+  ctx.stroke();
+}
+
+// Toast
+function showToast(msg) {
+  const toast = document.getElementById('toast');
+  toast.textContent = msg;
+  toast.classList.add('show');
+  setTimeout(() => toast.classList.remove('show'), 2000);
+}
+</script>
+</body>
+</html>
